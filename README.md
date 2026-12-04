@@ -1,37 +1,55 @@
 # Vow — Cinematic Transitions
 
-A responsive, standalone wedding portrait transition demo. Open `index.html` in a modern browser with an internet connection; GSAP, fonts, and the sample portraits are loaded from CDNs/Unsplash. For an offline demo, download GSAP into the folder and replace the CDN script URL with `./gsap.min.js`, and use local portrait files.
+A local wedding-portrait transition studio with 10 seekable GSAP transitions, local sample art, image upload, on-device preset saving, and MP4 export.
 
-## Replace the portrait slots
+## Start the studio
 
-In `index.html`, replace the two entries in the `photos` array with your own image URLs or relative paths, for example `./images/portrait-a.jpg` and `./images/portrait-b.jpg`. Keep the existing `<img id="imageA">` and `<img id="imageB">` elements, or change their `src` values directly. Use images with matching orientation and crop. Remote images need to permit cross-origin loading only if you later capture pixels from a canvas; ordinary display does not require that.
+Install Node.js 20 or later and FFmpeg with the libx264 encoder:
 
-## Transition library
+1. Run npm install.
+2. If Google Chrome is not installed, run npx playwright install chromium.
+3. Run npm start.
+4. Open http://127.0.0.1:4173.
 
-The demo exposes `window.VowTransitions` with a `names` list and a `createTransition(index, elements, options)` method. The returned GSAP timeline is paused and can be played or sought with `.play()`, `.progress(0.5)`, `.pause()`, and `.kill()`. The interactive preview includes complete, tailored visual treatments for all ten effects; it is also fully seekable via its scrub bar.
+Set FFMPEG_PATH before starting the server if FFmpeg is not on PATH. The app and sample portraits work without external images, fonts, or CDN scripts after package and browser installation.
 
-`elements` accepts `{ from, to, overlay, veil, bloom, frame, split, bokeh }`, where each value is a DOM element or GSAP target. `from` and `to` are required. The other elements are optional effect layers used by transitions that need them. `bokeh` should be a container with circle children. `options` accepts `duration` (seconds, default `2.4`) and `intensity` (0–1, default `0.6`). A minimal use:
+The Export MP4 button renders a 1080p frame sequence from fixed GSAP timeline positions, then encodes it as H.264 MP4 with FFmpeg. This avoids MediaRecorder codec differences. Exports use the selected transition, duration, intensity, and current uploaded portraits. Chrome or Playwright Chromium and FFmpeg are required for server-side export.
 
-```js
-const timeline = VowTransitions.createTransition(0, {
-  from: document.querySelector("#portrait-a"),
-  to: document.querySelector("#portrait-b"),
-  overlay: document.querySelector("#light-leak")
-}, { duration: 2.8, intensity: 0.65 });
+## Use your portraits and save a preset
 
-timeline.progress(0.45); // deterministic still frame
-timeline.play();
-```
+Use the Portrait A and Portrait B buttons to upload local images. Choose the duration and intensity and select a transition, then choose Save settings. The app stores the preset and image data in this browser on this device using IndexedDB. Nothing is uploaded to a service. Browser storage can be cleared through the browser's site data controls.
 
-Transition indexes (zero-based) are listed in the `names` array, in this order: Cinematic Fade Reveal, Focus Pull Reveal, Light Leak Sweep, Double Exposure Blend, Film Frame Wipe, Dreamy Veil Reveal, Ken Burns Crossfade, Split-Screen Reveal, Golden Hour Bloom, Soft Bokeh Dissolve.
+## Reusable GSAP transition API
 
-## HyperFrames integration
+transitions.js exposes window.VowTransitions.names and window.VowTransitions.createTransition(index, elements, options). It returns a paused GSAP timeline. Use progress(0.5), progress(1), pause(), play(), and kill() from a HyperFrames composition.
 
-Load GSAP and this page's library code in the HyperFrames project, then create one timeline per cut and map the frame's normalized progress to `timeline.progress(progress)`. A normalized value of `0` is the outgoing frame; `1` is the incoming frame. Avoid relying on wall-clock playback in a frame renderer. Seekable GSAP tweens, fixed input images, and seeded/static effect parameters are suitable for deterministic rendering. This demo's Soft Bokeh Dissolve uses a fixed set of circles, so its visuals do not change between renders. If replacing that effect with randomized particle creation, use a seeded random source and create all particles before rendering.
+The elements object requires from and to. Optional targets are overlay, veil, bloom, frame, split, and bokeh. They activate the matching overlays; bokeh is a container with circle children. The options are duration in seconds (default 2.4) and intensity from 0 to 1 (default 0.6). Indexes are zero-based and follow names.
 
-Renderer caveats: CSS `filter`, `clip-path`, and `backdrop-filter` support varies across headless/browser renderers. `backdrop-filter` on the veil is decorative and can be removed if unsupported. Keep all portrait assets local or at stable URLs available to the render machine, wait for images and fonts to load before capture, and ensure the renderer uses the same viewport and device scale. Cross-origin images can taint canvas-based capture; local assets avoid this. Test a handful of progress points in the actual HyperFrames renderer, as it may capture frames before remote resources finish loading.
+Example:
+
+    const timeline = VowTransitions.createTransition(0, {
+      from: document.querySelector("#portrait-a"),
+      to: document.querySelector("#portrait-b"),
+      overlay: document.querySelector("#light-leak")
+    }, { duration: 2.8, intensity: 0.65 });
+    timeline.progress(0.45);
+
+## Renderer check
+
+Run npm run verify:renderer to seek every transition to 0, 25, 50, 75, and 100 percent in Chromium. It checks all 50 states for browser errors and valid rendered bounds.
+
+## HyperFrames renderer check
+
+The server export path uses the same Chromium renderer and seeks the animation timeline frame by frame. It captures a 1920×1080 stage at 30 fps. For a HyperFrames composition, use the same viewport and local images, wait for both images to decode, then map frame progress to timeline.progress(progress). Check the output at 0, 0.25, 0.5, 0.75, and 1 before producing a final film; browser engines can differ slightly in CSS filters and backdrop-filter.
+
+The vendored GSAP 3.15.1 bundle is from the official GreenSock repository and retains its copyright and license notice. See https://gsap.com/licensing for license terms.
 
 ## Files
 
-- `index.html` — complete demo, responsive styling, preview UI, and transition implementations.
-- `README.md` — setup, image replacement, API, and renderer notes.
+- index.html — responsive preview interface.
+- styles.css — responsive visual styling.
+- app.js — controls, uploads, local preset storage, and renderer bridge.
+- transitions.js — reusable GSAP transition library.
+- vendor/gsap.min.js — local GSAP bundle.
+- server.mjs — local server and MP4 export endpoint.
+- assets/portrait-a.svg, assets/portrait-b.svg — local sample portrait illustrations.
